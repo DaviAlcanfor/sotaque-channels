@@ -1,0 +1,120 @@
+import base64
+import json
+
+import httpx
+import pytest
+import respx
+
+from conftest import load_fixture
+from whatsapp_gateway.agent_client import AgentClient
+from whatsapp_gateway.config import get_settings
+from whatsapp_gateway.greenapi.client import GreenApiClient
+from whatsapp_gateway.greenapi.schemas import GreenWebhook
+from whatsapp_gateway.handler import WebhookHandler, format_reply
+
+AGENT = "https://agent.test/v1"
+SEND_TEXT = "https://green.test/waInstance1101/sendMessage/green-token"
+SEND_FILE = "https://media.green.test/waInstance1101/sendFileByUpload/green-token"
+CHAT = "5511999999999@c.us"
+
+REPLY = {
+    "text": "Nice! What did you do?",
+    "corrections": [
+        {"original": "I go", "corrected": "I went", "explanation_pt": "Passado de go é went."}
+    ],
+    "transcript": None,
+    "audio_ogg_b64": None,
+}
+
+
+@pytest.fixture
+async def handler() -> WebhookHandler:
+    settings = get_settings()
+    async with httpx.AsyncClient() as http:
+        yield WebhookHandler(GreenApiClient(http, settings), AgentClient(http, settings))  # type: ignore[misc]
+
+
+def _sent_text(route: respx.Route) -> str:
+    return str(json.loads(route.calls.last.request.content)["message"])
+
+
+@respx.mock
+async def test_text_flow_formats_correction(handler: WebhookHandler) -> None:
+    agent = respx.post(f"{AGENT}/conversations/5511999999999/messages").respond(json=REPLY)
+    send = respx.post(SEND_TEXT).respond(json={"idMessage": "x"})
+
+    await handler.handle(GreenWebhook.model_validate(load_fixture("incoming_text.json")))
+
+    assert json.loads(agent.calls.last.request.content) == {"text": "I go to school yesterday"}
+    assert agent.calls.last.request.headers["X-Internal-Key"] == "internal-test"
+    assert _sent_text(send) == (
+        '✏️ *Correções*\n• "I go" → "*I went*"\n  _Passado de go é went._\n\nNice! What did you do?'
+    )
+
+
+@respx.mock
+async def test_audio_flow_downloads_transcribes_and_sends_voice(handler: WebhookHandler) -> None:
+    respx.get("https://media.example.test/audio.oga").respond(content=b"OGGDATA")
+    agent = respx.post(f"{AGENT}/conversations/5511999999999/audio").respond(
+        json=REPLY
+        | {"transcript": "I go to school", "audio_ogg_b64": base64.b64encode(b"AUD").decode()}
+    )
+    send = respx.post(SEND_TEXT).respond(json={})
+    voice = respx.post(SEND_FILE).respond(json={})
+
+    await handler.handle(GreenWebhook.model_validate(load_fixture("incoming_audio.json")))
+
+    assert b"OGGDATA" in agent.calls.last.request.content
+    assert _sent_text(send).startswith("🎧 _Entendi:_ I go to school")
+    assert b"AUD" in voice.calls.last.request.content
+
+
+@respx.mock
+async def test_voice_command_updates_preference_without_calling_graph(
+    handler: WebhookHandler,
+) -> None:
+    payload = load_fixture("incoming_text.json")
+    payload["messageData"]["textMessageData"]["textMessage"] = "/voz on"
+    patch = respx.patch(f"{AGENT}/learners/5511999999999/preferences").respond(json={})
+    send = respx.post(SEND_TEXT).respond(json={})
+
+    await handler.handle(GreenWebhook.model_validate(payload))
+
+    assert json.loads(patch.calls.last.request.content) == {"voice_replies": True}
+    assert "ligadas" in _sent_text(send)
+
+
+@respx.mock
+async def test_progress_command_is_formatted_by_gateway(handler: WebhookHandler) -> None:
+    payload = load_fixture("incoming_text.json")
+    payload["messageData"]["textMessageData"]["textMessage"] = "/progresso"
+    respx.get(f"{AGENT}/learners/5511999999999/progress").respond(
+        json={
+            "level": "A1",
+            "streak_days": 2,
+            "mistakes_by_category": {"grammar": 3},
+            "next_goal": "dominar o passado",
+        }
+    )
+    send = respx.post(SEND_TEXT).respond(json={})
+
+    await handler.handle(GreenWebhook.model_validate(payload))
+
+    text = _sent_text(send)
+    assert "Streak: 2" in text and "grammar: 3" in text and "dominar o passado" in text
+
+
+@respx.mock
+async def test_agent_failure_sends_friendly_error(handler: WebhookHandler) -> None:
+    respx.post(f"{AGENT}/conversations/5511999999999/messages").respond(status_code=500)
+    send = respx.post(SEND_TEXT).respond(json={})
+
+    await handler.handle(GreenWebhook.model_validate(load_fixture("incoming_text.json")))
+
+    assert "problema" in _sent_text(send)
+
+
+def test_format_reply_plain_text_only() -> None:
+    from whatsapp_gateway.agent_client import AgentReply
+
+    assert format_reply(AgentReply(text="Hi")) == "Hi"
