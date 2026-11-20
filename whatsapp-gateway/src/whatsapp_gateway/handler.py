@@ -49,6 +49,7 @@ def format_progress(progress: Progress) -> str:
         errors = "• nenhum erro registrado ainda"
     return (
         f"📈 *Seu progresso*\n"
+        f"Idioma: {progress.language_label}\n"
         f"Nível: {progress.level}\n"
         f"Streak: {progress.streak_days} dia(s) 🔥\n\n"
         f"*Erros por categoria*\n{errors}\n\n"

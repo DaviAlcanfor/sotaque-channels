@@ -90,6 +90,7 @@ async def test_progress_command_is_formatted_by_gateway(handler: WebhookHandler)
     payload["messageData"]["textMessageData"]["textMessage"] = "/progresso"
     respx.get(f"{AGENT}/learners/5511999999999/progress").respond(
         json={
+            "language_label": "🇫🇷 Francês",
             "level": "A1",
             "streak_days": 2,
             "mistakes_by_category": {"grammar": 3},
@@ -102,6 +103,22 @@ async def test_progress_command_is_formatted_by_gateway(handler: WebhookHandler)
 
     text = _sent_text(send)
     assert "Streak: 2" in text and "grammar: 3" in text and "dominar o passado" in text
+    assert "Idioma: 🇫🇷 Francês" in text
+
+
+@respx.mock
+async def test_language_command_is_forwarded_to_agent(handler: WebhookHandler) -> None:
+    payload = load_fixture("incoming_text.json")
+    payload["messageData"]["textMessageData"]["textMessage"] = "/idioma zh"
+    agent = respx.post(f"{AGENT}/conversations/5511999999999/messages").respond(
+        json={"text": "Idioma ativo: 🇨🇳 Chinês (mandarim)."}
+    )
+    send = respx.post(SEND_TEXT).respond(json={})
+
+    await handler.handle(GreenWebhook.model_validate(payload))
+
+    assert json.loads(agent.calls.last.request.content) == {"text": "/idioma zh"}
+    assert "Chinês" in _sent_text(send)
 
 
 @respx.mock

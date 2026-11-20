@@ -23,6 +23,7 @@ class AgentReply(BaseModel):
 
 
 class Progress(BaseModel):
+    language_label: str
     level: str
     streak_days: int
     mistakes_by_category: dict[str, int]
