@@ -69,6 +69,10 @@ class WebhookHandler:
         for image in reply.images:
             await self._green.send_image(chat_id, image.png_b64, image.caption)
         await self._green.send_text(chat_id, format_reply(reply))
+        for file in reply.files:
+            await self._green.send_file(
+                chat_id, file.filename, file.mime, file.data_b64, file.caption
+            )
         if reply.audio_ogg_b64:
             await self._green.send_voice(chat_id, reply.audio_ogg_b64)
 

@@ -163,6 +163,33 @@ async def test_alphabet_images_are_sent_with_captions_before_the_text(
     assert b"image/png" in first
 
 
+@respx.mock
+async def test_anki_deck_is_sent_as_a_file_with_name_and_caption(handler: WebhookHandler) -> None:
+    payload = load_fixture("incoming_text.json")
+    payload["messageData"]["textMessageData"]["textMessage"] = "/anki"
+    data = base64.b64encode(b"PKDECK").decode()
+    respx.post(f"{AGENT}/conversations/5511999999999/messages").respond(
+        json={
+            "text": "📦 Baralho exportado!",
+            "files": [
+                {
+                    "filename": "sotaque-fr.apkg",
+                    "mime": "application/octet-stream",
+                    "data_b64": data,
+                    "caption": "12 cartões",
+                }
+            ],
+        }
+    )
+    respx.post(SEND_TEXT).respond(json={})
+    send_file = respx.post(SEND_FILE).respond(json={})
+
+    await handler.handle(GreenWebhook.model_validate(payload))
+
+    body = send_file.calls.last.request.content
+    assert b"PKDECK" in body and b"sotaque-fr.apkg" in body and b"12 cart" in body
+
+
 def test_progress_shows_alphabet_only_when_present() -> None:
     from whatsapp_gateway.agent_client import Progress
     from whatsapp_gateway.handler import format_progress

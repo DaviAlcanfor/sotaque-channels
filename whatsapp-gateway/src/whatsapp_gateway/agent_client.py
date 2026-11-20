@@ -20,12 +20,20 @@ class ReplyImage(BaseModel):
     caption: str = ""
 
 
+class ReplyFile(BaseModel):
+    filename: str
+    mime: str
+    data_b64: str
+    caption: str = ""
+
+
 class AgentReply(BaseModel):
     text: str
     corrections: list[CorrectionOut] = Field(default_factory=list)
     transcript: str | None = None
     audio_ogg_b64: str | None = None
     images: list[ReplyImage] = Field(default_factory=list)
+    files: list[ReplyFile] = Field(default_factory=list)
 
 
 class Progress(BaseModel):
