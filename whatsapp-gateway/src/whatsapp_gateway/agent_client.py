@@ -15,14 +15,21 @@ class CorrectionOut(BaseModel):
     explanation_pt: str
 
 
+class ReplyImage(BaseModel):
+    png_b64: str
+    caption: str = ""
+
+
 class AgentReply(BaseModel):
     text: str
     corrections: list[CorrectionOut] = Field(default_factory=list)
     transcript: str | None = None
     audio_ogg_b64: str | None = None
+    images: list[ReplyImage] = Field(default_factory=list)
 
 
 class Progress(BaseModel):
+    alphabet_progress: str | None = None
     language_label: str
     level: str
     streak_days: int

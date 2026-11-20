@@ -131,6 +131,55 @@ async def test_agent_failure_sends_friendly_error(handler: WebhookHandler) -> No
     assert "problema" in _sent_text(send)
 
 
+@respx.mock
+async def test_alphabet_images_are_sent_with_captions_before_the_text(
+    handler: WebhookHandler,
+) -> None:
+    payload = load_fixture("incoming_text.json")
+    payload["messageData"]["textMessageData"]["textMessage"] = "/alfabeto"
+    png = base64.b64encode(b"\x89PNGDATA").decode()
+    respx.post(f"{AGENT}/conversations/5511999999999/messages").respond(
+        json={
+            "text": "📖 Símbolos 1–2 de 28",
+            "images": [
+                {"png_b64": png, "caption": "ا alif"},
+                {"png_b64": png, "caption": "ب bā"},
+            ],
+        }
+    )
+    order: list[str] = []
+    image_route = respx.post(SEND_FILE).mock(
+        side_effect=lambda request: (order.append("image"), httpx.Response(200, json={}))[1]
+    )
+    respx.post(SEND_TEXT).mock(
+        side_effect=lambda request: (order.append("text"), httpx.Response(200, json={}))[1]
+    )
+
+    await handler.handle(GreenWebhook.model_validate(payload))
+
+    assert order == ["image", "image", "text"]
+    first, second = image_route.calls[0].request.content, image_route.calls[1].request.content
+    assert b"\x89PNGDATA" in first and "ا alif".encode() in first and "ب bā".encode() in second
+    assert b"image/png" in first
+
+
+def test_progress_shows_alphabet_only_when_present() -> None:
+    from whatsapp_gateway.agent_client import Progress
+    from whatsapp_gateway.handler import format_progress
+
+    base = {
+        "language_label": "🇨🇳 Chinês",
+        "level": "A1",
+        "streak_days": 0,
+        "mistakes_by_category": {},
+        "next_goal": "x",
+    }
+    assert "Alfabeto: 6/24" in format_progress(
+        Progress.model_validate(base | {"alphabet_progress": "6/24"})
+    )
+    assert "Alfabeto" not in format_progress(Progress.model_validate(base))
+
+
 def test_format_reply_plain_text_only() -> None:
     from whatsapp_gateway.agent_client import AgentReply
 

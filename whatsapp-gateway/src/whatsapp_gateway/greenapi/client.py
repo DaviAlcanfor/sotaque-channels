@@ -26,6 +26,15 @@ class GreenApiClient:
         )
         response.raise_for_status()
 
+    async def send_image(self, chat_id: str, png_b64: str, caption: str) -> None:
+        response = await self._http.post(
+            self._url(self._s.green_api_media_url, "sendFileByUpload"),
+            data={"chatId": chat_id, "caption": caption},
+            files={"file": ("symbol.png", base64.b64decode(png_b64), "image/png")},
+            timeout=MEDIA_TIMEOUT_S,
+        )
+        response.raise_for_status()
+
     async def send_voice(self, chat_id: str, audio_ogg_b64: str) -> None:
         response = await self._http.post(
             self._url(self._s.green_api_media_url, "sendFileByUpload"),

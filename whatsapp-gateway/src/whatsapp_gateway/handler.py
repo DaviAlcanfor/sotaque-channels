@@ -38,6 +38,7 @@ def format_reply(reply: AgentReply) -> str:
 
 
 def format_progress(progress: Progress) -> str:
+    alphabet = f"Alfabeto: {progress.alphabet_progress}\n" if progress.alphabet_progress else ""
     if progress.mistakes_by_category:
         errors = "\n".join(
             f"• {category}: {count}"
@@ -50,6 +51,7 @@ def format_progress(progress: Progress) -> str:
     return (
         f"📈 *Seu progresso*\n"
         f"Idioma: {progress.language_label}\n"
+        f"{alphabet}"
         f"Nível: {progress.level}\n"
         f"Streak: {progress.streak_days} dia(s) 🔥\n\n"
         f"*Erros por categoria*\n{errors}\n\n"
@@ -63,6 +65,9 @@ class WebhookHandler:
         self._agent = agent
 
     async def deliver(self, chat_id: str, reply: AgentReply) -> None:
+        # Imagens primeiro: a pergunta do cartão e o fecho da lição vêm depois delas.
+        for image in reply.images:
+            await self._green.send_image(chat_id, image.png_b64, image.caption)
         await self._green.send_text(chat_id, format_reply(reply))
         if reply.audio_ogg_b64:
             await self._green.send_voice(chat_id, reply.audio_ogg_b64)
