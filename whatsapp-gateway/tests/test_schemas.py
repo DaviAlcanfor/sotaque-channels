@@ -1,18 +1,44 @@
-from conftest import load_fixture
-from whatsapp_gateway.greenapi.schemas import GreenWebhook, classify
+from conftest import audio_message, sign, text_message, webhook_payload
+from whatsapp_gateway.meta.schemas import (
+    WebhookPayload,
+    canonical_number,
+    classify,
+    valid_signature,
+)
 
 
-def test_text_webhook_is_classified_as_text() -> None:
-    webhook = GreenWebhook.model_validate(load_fixture("incoming_text.json"))
-    assert classify(webhook) == "text"
-    assert webhook.message_data and webhook.message_data.text() == "I go to school yesterday"
+def _first(message: dict[str, object]):  # type: ignore[no-untyped-def]
+    return WebhookPayload.model_validate(webhook_payload(message)).messages()[0]
 
 
-def test_audio_webhook_is_classified_as_audio() -> None:
-    webhook = GreenWebhook.model_validate(load_fixture("incoming_audio.json"))
-    assert classify(webhook) == "audio"
+def test_text_message_is_classified_as_text() -> None:
+    message = _first(text_message())
+    assert classify(message) == "text"
+    assert message.sender == "5511999999999" and message.text and message.text.body
 
 
-def test_other_webhook_types_are_unsupported() -> None:
-    payload = load_fixture("incoming_text.json") | {"typeWebhook": "outgoingMessageReceived"}
-    assert classify(GreenWebhook.model_validate(payload)) == "unsupported"
+def test_audio_message_is_classified_as_audio() -> None:
+    assert classify(_first(audio_message())) == "audio"
+
+
+def test_other_types_are_unsupported() -> None:
+    sticker = {"from": "5511999999999", "id": "wamid.S", "type": "sticker"}
+    assert classify(_first(sticker)) == "unsupported"
+
+
+def test_status_updates_carry_no_messages() -> None:
+    payload = {"entry": [{"changes": [{"value": {"statuses": [{"id": "x", "status": "read"}]}}]}]}
+    assert WebhookPayload.model_validate(payload).messages() == []
+
+
+def test_signature_checks_the_raw_body() -> None:
+    body = b'{"a":1}'
+    assert valid_signature("app-secret", body, sign(body))
+    assert not valid_signature("app-secret", body + b" ", sign(body))
+    assert not valid_signature("app-secret", body, None)
+
+
+def test_old_brazilian_numbers_get_the_ninth_digit() -> None:
+    assert canonical_number("551199999999") == "5511999999999"
+    assert canonical_number("5511999999999") == "5511999999999"
+    assert canonical_number("14155550100") == "14155550100"

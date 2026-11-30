@@ -2,24 +2,15 @@ import logging
 from typing import Final
 
 from whatsapp_gateway.agent_client import AgentClient, AgentReply, Progress
-from whatsapp_gateway.greenapi.client import GreenApiClient
-from whatsapp_gateway.greenapi.schemas import GreenWebhook, classify
+from whatsapp_gateway.meta.client import MetaClient, WindowClosedError
+from whatsapp_gateway.meta.schemas import InboundMessage, canonical_number, classify
 
 logger = logging.getLogger("whatsapp_gateway.handler")
 
-CHAT_SUFFIX: Final = "@c.us"
 VOICE_USAGE: Final = "Use /voz on ou /voz off."
 VOICE_ON: Final = "🔊 Respostas por voz ligadas."
 VOICE_OFF: Final = "🔇 Respostas por voz desligadas."
 ERROR_REPLY: Final = "Tive um problema agora 😕 Tente de novo em instantes."
-
-
-def user_id_of(chat_id: str) -> str:
-    return chat_id.removesuffix(CHAT_SUFFIX)
-
-
-def chat_id_of(user_id: str) -> str:
-    return f"{user_id}{CHAT_SUFFIX}"
 
 
 def format_reply(reply: AgentReply) -> str:
@@ -60,56 +51,64 @@ def format_progress(progress: Progress) -> str:
 
 
 class WebhookHandler:
-    def __init__(self, green: GreenApiClient, agent: AgentClient) -> None:
-        self._green = green
+    def __init__(self, meta: MetaClient, agent: AgentClient) -> None:
+        self._meta = meta
         self._agent = agent
 
-    async def deliver(self, chat_id: str, reply: AgentReply) -> None:
+    async def deliver(self, to: str, reply: AgentReply) -> None:
         # Imagens primeiro: a pergunta do cartão e o fecho da lição vêm depois delas.
         for image in reply.images:
-            await self._green.send_image(chat_id, image.png_b64, image.caption)
-        await self._green.send_text(chat_id, format_reply(reply))
+            await self._meta.send_image(to, image)
+        await self._meta.send_text(to, format_reply(reply))
         for file in reply.files:
-            await self._green.send_file(
-                chat_id, file.filename, file.mime, file.data_b64, file.caption
-            )
+            await self._meta.send_file(to, file)
         if reply.audio_ogg_b64:
-            await self._green.send_voice(chat_id, reply.audio_ogg_b64)
+            await self._meta.send_voice(to, reply.audio_ogg_b64)
 
-    async def handle(self, webhook: GreenWebhook) -> None:
-        """Nunca levanta: roda em background, então um erro aqui só viraria log perdido."""
-        if not (webhook.sender_data and webhook.message_data):
-            return
-        chat_id = webhook.sender_data.chat_id
+    async def deliver_proactive(self, to: str, reply: AgentReply) -> None:
+        """Mensagem que o aluno não pediu (missão, lembrete). Passadas 24h do último contato a
+        Meta recusa texto livre: manda o template e o conteúdo é descartado.
+
+        ponytail: sem fila. Se quiser entregar o conteúdo quando o aluno responder, guardar
+        um `outbox` no agent-api e entregá-lo na próxima mensagem recebida.
+        """
         try:
-            await self._dispatch(chat_id, webhook)
+            await self.deliver(to, reply)
+        except WindowClosedError:
+            await self._meta.send_nudge(to)
+
+    async def handle(self, message: InboundMessage) -> None:
+        """Nunca levanta: roda em background, então um erro aqui só viraria log perdido."""
+        to = message.sender
+        try:
+            await self._dispatch(to, message)
         except Exception:
-            logger.exception("webhook handling failed")  # sem chat_id no log
-            await self._green.send_text(chat_id, ERROR_REPLY)
+            logger.exception("webhook handling failed")  # sem o número no log
+            await self._meta.send_text(to, ERROR_REPLY)
 
-    async def _dispatch(self, chat_id: str, webhook: GreenWebhook) -> None:
-        assert webhook.message_data
-        user_id = user_id_of(chat_id)
+    async def _dispatch(self, to: str, message: InboundMessage) -> None:
+        user_id = canonical_number(to)
 
-        match classify(webhook):
+        match classify(message):
             case "text":
-                text = (webhook.message_data.text() or "").strip()
+                assert message.text
+                text = message.text.body.strip()
                 command_reply = await self._local_command(user_id, text)
                 if command_reply is not None:
-                    await self._green.send_text(chat_id, command_reply)
+                    await self._meta.send_text(to, command_reply)
                     return
                 reply = await self._agent.send_text(user_id, text)
             case "audio":
-                assert webhook.message_data.file_message_data
-                url = webhook.message_data.file_message_data.download_url
-                reply = await self._agent.send_audio(user_id, await self._green.download(url))
+                assert message.audio
+                audio = await self._meta.download(message.audio.id)
+                reply = await self._agent.send_audio(user_id, audio)
             case "unsupported":
                 return
 
-        await self.deliver(chat_id, reply)
+        await self.deliver(to, reply)
 
     async def _local_command(self, user_id: str, text: str) -> str | None:
-        """Comandos que não passam pelo grafo (preferência e consulta). None = não é comando local."""
+        """Comandos que não passam pelo tutor (preferência e consulta). None = não é comando local."""
         parts = text.lower().split()
         if not parts:
             return None
