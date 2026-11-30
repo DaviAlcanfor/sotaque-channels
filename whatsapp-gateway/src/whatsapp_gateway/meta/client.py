@@ -64,7 +64,11 @@ class MetaClient:
 
     async def send_file(self, to: str, file: ReplyFile) -> None:
         media_id = await self._upload(file.data_b64, file.filename, file.mime)
-        content = {"id": media_id, "filename": file.filename, "caption": file.caption}
+        content: dict[str, object] = {
+            "id": media_id,
+            "filename": file.filename,
+            "caption": file.caption,
+        }
         await self._send(to, "document", content)
 
     async def send_voice(self, to: str, audio_ogg_b64: str) -> None:
