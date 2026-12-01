@@ -17,7 +17,9 @@ class Deduplicator:
     async def first_time(self, message_id: str) -> bool:
         if message_id in self._seen:
             return False
+
         self._seen[message_id] = None
         if len(self._seen) > MAX_REMEMBERED:
             self._seen.popitem(last=False)
+
         return True

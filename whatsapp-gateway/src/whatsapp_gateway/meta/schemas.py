@@ -54,12 +54,14 @@ IncomingKind = Literal["text", "audio", "unsupported"]
 def classify(message: InboundMessage) -> IncomingKind:
     if message.type == "audio" and message.audio:
         return "audio"
+
     return "text" if message.type == "text" and message.text else "unsupported"
 
 
 def valid_signature(app_secret: str, body: bytes, header: str | None) -> bool:
     """`X-Hub-Signature-256`: HMAC-SHA256 do corpo cru com o app secret."""
     expected = "sha256=" + hmac.new(app_secret.encode(), body, hashlib.sha256).hexdigest()
+
     return header is not None and hmac.compare_digest(header, expected)
 
 
@@ -68,4 +70,5 @@ def canonical_number(wa_id: str) -> str:
     e manter um único user_id por pessoa."""
     if wa_id.startswith(BRAZIL_PREFIX) and len(wa_id) == BRAZIL_OLD_LENGTH:
         return f"{wa_id[:BRAZIL_DDD_END]}9{wa_id[BRAZIL_DDD_END:]}"
+
     return wa_id

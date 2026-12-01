@@ -59,6 +59,7 @@ class AgentClient:
             timeout=AGENT_TIMEOUT_S,
         )
         response.raise_for_status()
+
         return AgentReply.model_validate(response.json())
 
     async def send_audio(self, user_id: str, audio: bytes) -> AgentReply:
@@ -69,6 +70,7 @@ class AgentClient:
             timeout=AGENT_TIMEOUT_S,
         )
         response.raise_for_status()
+
         return AgentReply.model_validate(response.json())
 
     async def set_voice_replies(self, user_id: str, enabled: bool) -> None:
@@ -87,4 +89,5 @@ class AgentClient:
             timeout=AGENT_TIMEOUT_S,
         )
         response.raise_for_status()
+
         return Progress.model_validate(response.json())

@@ -25,6 +25,7 @@ def format_reply(reply: AgentReply) -> str:
         ]
         blocks.append("✏️ *Correções*\n" + "\n".join(lines))
     blocks.append(reply.text)
+
     return "\n\n".join(blocks)
 
 
@@ -39,6 +40,7 @@ def format_progress(progress: Progress) -> str:
         )
     else:
         errors = "• nenhum erro registrado ainda"
+
     return (
         f"📈 *Seu progresso*\n"
         f"Idioma: {progress.language_label}\n"
@@ -96,7 +98,9 @@ class WebhookHandler:
                 command_reply = await self._local_command(user_id, text)
                 if command_reply is not None:
                     await self._meta.send_text(to, command_reply)
+
                     return
+
                 reply = await self._agent.send_text(user_id, text)
             case "audio":
                 assert message.audio
@@ -112,12 +116,17 @@ class WebhookHandler:
         parts = text.lower().split()
         if not parts:
             return None
+
         if parts[0] == "/progresso":
             return format_progress(await self._agent.get_progress(user_id))
+
         if parts[0] == "/voz":
             if parts[1:] not in (["on"], ["off"]):
                 return VOICE_USAGE
+
             enabled = parts[1] == "on"
             await self._agent.set_voice_replies(user_id, enabled)
+
             return VOICE_ON if enabled else VOICE_OFF
+
         return None

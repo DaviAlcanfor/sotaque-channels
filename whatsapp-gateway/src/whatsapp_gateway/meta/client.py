@@ -38,8 +38,10 @@ class MetaClient:
             WINDOW_CLOSED_CODE
         ):
             raise WindowClosedError
+
         response.raise_for_status()
         data: dict[str, object] = response.json()
+
         return data
 
     async def _send(self, to: str, kind: str, content: dict[str, object]) -> None:
@@ -53,6 +55,7 @@ class MetaClient:
             data={"messaging_product": "whatsapp", "type": mime},
             files={"file": (filename, base64.b64decode(data_b64), mime)},
         )
+
         return str(data["id"])
 
     async def send_text(self, to: str, text: str) -> None:
@@ -91,6 +94,7 @@ class MetaClient:
             str(meta.json()["url"]), headers=self._headers, timeout=MEDIA_TIMEOUT_S
         )
         response.raise_for_status()
+
         return response.content
 
 
@@ -99,4 +103,5 @@ def _error_code(response: httpx.Response) -> int | None:
         code = response.json()["error"]["code"]
     except (ValueError, KeyError, TypeError):
         return None
+
     return code if isinstance(code, int) else None

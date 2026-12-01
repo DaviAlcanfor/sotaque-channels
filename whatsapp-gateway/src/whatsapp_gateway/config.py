@@ -31,6 +31,7 @@ class Settings(BaseSettings):
     def _split_csv(cls, value: object) -> object:
         if isinstance(value, str):
             return [canonical_number(item.strip()) for item in value.split(",") if item.strip()]
+
         return value
 
 

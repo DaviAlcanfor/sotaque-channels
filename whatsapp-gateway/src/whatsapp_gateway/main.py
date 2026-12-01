@@ -61,6 +61,7 @@ async def verify_webhook(
     expected = get_settings().meta_verify_token.get_secret_value()
     if mode != "subscribe" or not _same_secret(token, expected):
         raise HTTPException(status.HTTP_403_FORBIDDEN)
+
     return PlainTextResponse(challenge)
 
 
@@ -79,11 +80,14 @@ async def whatsapp_webhook(
     for message in WebhookPayload.model_validate_json(body).messages():
         if canonical_number(message.sender) not in settings.allowed_numbers:
             continue  # allowlist: protege a cota e o número
+
         if not await request.app.state.dedup.first_time(message.id):
             continue  # a Meta reenvia quando demoramos a responder 200
+
         # Responde 200 rápido; processa em background para a Meta não reenviar
         background.add_task(request.app.state.handler.handle, message)
         accepted += 1
+
     return StatusOut(status="accepted" if accepted else "ignored")
 
 
@@ -96,7 +100,10 @@ async def outbound(
     settings = get_settings()
     if not _same_secret(x_internal_key, settings.internal_api_key.get_secret_value()):
         raise HTTPException(status.HTTP_401_UNAUTHORIZED)
+
     if canonical_number(body.user_id) not in settings.allowed_numbers:
         raise HTTPException(status.HTTP_403_FORBIDDEN, "recipient not in allowlist")
+
     await request.app.state.handler.deliver_proactive(body.user_id, body.reply)
+
     return StatusOut(status="sent")
