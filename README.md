@@ -14,7 +14,7 @@
 ![Python 3.12+](https://img.shields.io/badge/Python_3.12+-12372F?logo=python&logoColor=white) ![FastAPI](https://img.shields.io/badge/FastAPI-12372F?logo=fastapi&logoColor=white) ![WhatsApp Cloud API](https://img.shields.io/badge/WhatsApp_Cloud_API-12372F?logo=whatsapp&logoColor=white) ![mypy strict](https://img.shields.io/badge/mypy_strict-12372F) [![License MIT](https://img.shields.io/badge/License_MIT-F4B331)](LICENSE)
 
 Parte do Sotaque, tutor de idiomas para brasileiros:<br>
-[core-api](https://github.com/DaviAlcanfor/sotaque-core-api) · [agents](https://github.com/DaviAlcanfor/sotaque-agents) · **channels** · [app](https://github.com/DaviAlcanfor/sotaque-app) · [design-system](https://github.com/DaviAlcanfor/sotaque-design-system) · [site](https://github.com/DaviAlcanfor/sotaque-site)
+[core-api](https://github.com/DaviAlcanfor/sotaque-core-api) · [agents](https://github.com/DaviAlcanfor/sotaque-agents) · **channels** · [app](https://github.com/DaviAlcanfor/sotaque-app) · [database](https://github.com/DaviAlcanfor/sotaque-database) · [design-system](https://github.com/DaviAlcanfor/sotaque-design-system) · [site](https://github.com/DaviAlcanfor/sotaque-site)
 
 </div>
 
