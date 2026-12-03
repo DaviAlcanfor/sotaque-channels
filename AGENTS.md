@@ -11,13 +11,13 @@ comprovada por testes e estar no ar; depois saem.
 
 | Go | Python (legado) | Estado |
 |---|---|---|
-| `cmd/whatsapp`, `internal/whatsapp` | `whatsapp-gateway/` | Paridade de testes |
-| — | `telegram-gateway/` | Ainda só em Python |
+| `cmd/whatsapp`, `internal/whatsapp` | `whatsapp-gateway/` | Paridade de testes; falta o deploy |
+| `cmd/telegram`, `internal/telegram` | `telegram-gateway/` | Paridade de testes; falta o deploy |
 
 ## Regras (Go)
 - Go 1.26, só biblioteca padrão. Dependência nova só com problema concreto, e o motivo no PR.
 - `cmd/<canal>/main.go` só monta e sobe. Lógica em `internal/<canal>/`; o que dois canais usam vai
-  para `internal/<pacote>` (`agent`, `dedup`).
+  para `internal/<pacote>` (`agent`, `dedup`). Testes falam HTTP com `internal/fakehttp`.
 - O contrato com o agents mora em `internal/agent`, espelho de `schemas/conversation.py` de lá:
   mudou lá, muda aqui no mesmo dia.
 - Configuração só por variável de ambiente (`LoadConfig(os.Getenv)`), com os mesmos nomes do Python.
@@ -33,7 +33,9 @@ comprovada por testes e estar no ar; depois saem.
 ## Comandos (na raiz)
 - Testes: `go test -race ./...`
 - Checagem: `gofmt -l .` (tem que sair vazio) e `go vet ./...`
-- Rodar: `go run ./cmd/whatsapp`, com as variáveis de ambiente listadas em `internal/whatsapp/config.go`
+- Rodar: `go run ./cmd/whatsapp` ou `go run ./cmd/telegram -poll` (teste local), com as variáveis
+  listadas em `internal/<canal>/config.go`
+- Deploy: `Dockerfile` (uma imagem, os dois binários) e `railway.<canal>.json` (qual binário sobe)
 
 ## Antes de terminar uma mudança
 `gofmt`, `go vet` e `go test -race ./...` limpos. Mudou comportamento: teste novo que falha sem a mudança.

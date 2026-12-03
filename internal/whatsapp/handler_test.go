@@ -11,27 +11,28 @@ import (
 	"testing"
 
 	"github.com/DaviAlcanfor/sotaque-channels/internal/agent"
+	"github.com/DaviAlcanfor/sotaque-channels/internal/fakehttp"
 )
 
 const reply = `{"text": "Nice! What did you do?", "corrections": [{"original": "I go", "corrected": "I went", "explanation_pt": "Passado de go é went."}]}`
 
-func textSent(t *testing.T, b *backend) string {
+func textSent(t *testing.T, b *fakehttp.Server) string {
 	t.Helper()
-	sent := b.sentJSON(t)
+	sent := sentJSON(t, b)
 	return sent[len(sent)-1]["text"].(map[string]any)["body"].(string)
 }
 
 func TestTextFlowFormatsTheCorrection(t *testing.T) {
 	b := newBackend(t)
-	b.on("POST /v1/conversations/"+to+"/messages", 200, reply)
+	b.On("POST /v1/conversations/"+to+"/messages", 200, reply)
 
 	newTestHandler(b).Handle(context.Background(), textMessage("I go to school yesterday"))
 
-	call := b.sent("POST /v1/conversations/" + to + "/messages")[0]
+	call := b.Calls("POST /v1/conversations/" + to + "/messages")[0]
 	if string(call.Body) != `{"text":"I go to school yesterday"}` || call.Header.Get("X-Internal-Key") != "internal-test" {
 		t.Fatalf("chamada ao agents: %s %v", call.Body, call.Header)
 	}
-	if got := b.sent(messages)[0].Header.Get("Authorization"); got != "Bearer meta-token" {
+	if got := b.Calls(messages)[0].Header.Get("Authorization"); got != "Bearer meta-token" {
 		t.Fatalf("Authorization = %q", got)
 	}
 	want := "✏️ *Correções*\n• \"I go\" → \"*I went*\"\n  _Passado de go é went._\n\nNice! What did you do?"
@@ -42,11 +43,11 @@ func TestTextFlowFormatsTheCorrection(t *testing.T) {
 
 func TestAudioFlowDownloadsTranscribesAndSendsVoice(t *testing.T) {
 	b := newBackend(t)
-	b.on("GET /v23.0/MEDIA1", 200, `{"url": "`+b.URL+`/download/audio.oga"}`)
-	b.on("GET /download/audio.oga", 200, "OGGDATA")
+	b.On("GET /v23.0/MEDIA1", 200, `{"url": "`+b.URL+`/download/audio.oga"}`)
+	b.On("GET /download/audio.oga", 200, "OGGDATA")
 	voice := base64.StdEncoding.EncodeToString([]byte("AUD"))
-	b.on("POST /v1/conversations/"+to+"/audio", 200, `{"text": "Nice!", "transcript": "I go to school", "audio_ogg_b64": "`+voice+`"}`)
-	b.on(media, 200, `{"id": "UP1"}`)
+	b.On("POST /v1/conversations/"+to+"/audio", 200, `{"text": "Nice!", "transcript": "I go to school", "audio_ogg_b64": "`+voice+`"}`)
+	b.On(media, 200, `{"id": "UP1"}`)
 	m := Message{From: to, ID: "wamid.AUDIO1", Type: "audio"}
 	m.Audio = &struct {
 		ID string `json:"id"`
@@ -54,16 +55,16 @@ func TestAudioFlowDownloadsTranscribesAndSendsVoice(t *testing.T) {
 
 	newTestHandler(b).Handle(context.Background(), m)
 
-	if got := b.sent("GET /download/audio.oga")[0].Header.Get("Authorization"); got != "Bearer meta-token" {
+	if got := b.Calls("GET /download/audio.oga")[0].Header.Get("Authorization"); got != "Bearer meta-token" {
 		t.Fatalf("download sem o token: %q", got)
 	}
-	if !bytes.Contains(b.sent("POST /v1/conversations/" + to + "/audio")[0].Body, []byte("OGGDATA")) {
+	if !bytes.Contains(b.Calls("POST /v1/conversations/" + to + "/audio")[0].Body, []byte("OGGDATA")) {
 		t.Fatal("o áudio não chegou ao agents")
 	}
-	if !bytes.Contains(b.sent(media)[0].Body, []byte("AUD")) {
+	if !bytes.Contains(b.Calls(media)[0].Body, []byte("AUD")) {
 		t.Fatal("a voz não foi enviada para a Meta")
 	}
-	sent := b.sentJSON(t)
+	sent := sentJSON(t, b)
 	if !strings.HasPrefix(sent[0]["text"].(map[string]any)["body"].(string), "🎧 _Entendi:_ I go to school") {
 		t.Fatalf("primeira mensagem: %v", sent[0])
 	}
@@ -77,20 +78,20 @@ func TestVoiceCommandUpdatesThePreferenceWithoutTheTutor(t *testing.T) {
 
 	newTestHandler(b).Handle(context.Background(), textMessage("/voz on"))
 
-	if got := string(b.sent("PATCH /v1/learners/" + to + "/preferences")[0].Body); got != `{"voice_replies":true}` {
+	if got := string(b.Calls("PATCH /v1/learners/" + to + "/preferences")[0].Body); got != `{"voice_replies":true}` {
 		t.Fatalf("preferência: %s", got)
 	}
 	if !strings.Contains(textSent(t, b), "ligadas") {
 		t.Fatal("sem confirmação para o aluno")
 	}
-	if len(b.sent("POST /v1/conversations/"+to+"/messages")) != 0 {
+	if len(b.Calls("POST /v1/conversations/"+to+"/messages")) != 0 {
 		t.Fatal("/voz não deveria passar pelo tutor")
 	}
 }
 
 func TestProgressIsFormattedByTheGateway(t *testing.T) {
 	b := newBackend(t)
-	b.on("GET /v1/learners/"+to+"/progress", 200, `{"language_label": "🇫🇷 Francês", "level": "A1", "streak_days": 2, "mistakes_by_category": {"grammar": 3}, "next_goal": "dominar o passado"}`)
+	b.On("GET /v1/learners/"+to+"/progress", 200, `{"language_label": "🇫🇷 Francês", "level": "A1", "streak_days": 2, "mistakes_by_category": {"grammar": 3}, "next_goal": "dominar o passado"}`)
 
 	newTestHandler(b).Handle(context.Background(), textMessage("/progresso"))
 
@@ -104,11 +105,11 @@ func TestProgressIsFormattedByTheGateway(t *testing.T) {
 
 func TestLanguageCommandGoesToTheAgent(t *testing.T) {
 	b := newBackend(t)
-	b.on("POST /v1/conversations/"+to+"/messages", 200, `{"text": "Idioma ativo: 🇨🇳 Chinês (mandarim)."}`)
+	b.On("POST /v1/conversations/"+to+"/messages", 200, `{"text": "Idioma ativo: 🇨🇳 Chinês (mandarim)."}`)
 
 	newTestHandler(b).Handle(context.Background(), textMessage("/idioma zh"))
 
-	if got := string(b.sent("POST /v1/conversations/" + to + "/messages")[0].Body); got != `{"text":"/idioma zh"}` {
+	if got := string(b.Calls("POST /v1/conversations/" + to + "/messages")[0].Body); got != `{"text":"/idioma zh"}` {
 		t.Fatalf("agents recebeu %s", got)
 	}
 	if !strings.Contains(textSent(t, b), "Chinês") {
@@ -118,7 +119,7 @@ func TestLanguageCommandGoesToTheAgent(t *testing.T) {
 
 func TestAgentFailureSendsAFriendlyError(t *testing.T) {
 	b := newBackend(t)
-	b.on("POST /v1/conversations/"+to+"/messages", 500, "")
+	b.On("POST /v1/conversations/"+to+"/messages", 500, "")
 
 	newTestHandler(b).Handle(context.Background(), textMessage("I go"))
 
@@ -130,16 +131,16 @@ func TestAgentFailureSendsAFriendlyError(t *testing.T) {
 func TestAlphabetImagesGoBeforeTheTextWithCaptions(t *testing.T) {
 	b := newBackend(t)
 	png := base64.StdEncoding.EncodeToString([]byte("\x89PNGDATA"))
-	b.on("POST /v1/conversations/"+to+"/messages", 200, `{"text": "📖 Símbolos 1–2 de 28", "images": [{"png_b64": "`+png+`", "caption": "ا alif"}, {"png_b64": "`+png+`", "caption": "ب bā"}]}`)
-	b.on(media, 200, `{"id": "IMG"}`)
+	b.On("POST /v1/conversations/"+to+"/messages", 200, `{"text": "📖 Símbolos 1–2 de 28", "images": [{"png_b64": "`+png+`", "caption": "ا alif"}, {"png_b64": "`+png+`", "caption": "ب bā"}]}`)
+	b.On(media, 200, `{"id": "IMG"}`)
 
 	newTestHandler(b).Handle(context.Background(), textMessage("/alfabeto"))
 
-	upload := b.sent(media)[0].Body
+	upload := b.Calls(media)[0].Body
 	if !bytes.Contains(upload, []byte("\x89PNGDATA")) || !bytes.Contains(upload, []byte("image/png")) {
 		t.Fatal("upload da imagem incompleto")
 	}
-	sent := b.sentJSON(t)
+	sent := sentJSON(t, b)
 	types := []any{sent[0]["type"], sent[1]["type"], sent[2]["type"]}
 	if types[0] != "image" || types[1] != "image" || types[2] != "text" {
 		t.Fatalf("ordem: %v", types)
@@ -152,15 +153,15 @@ func TestAlphabetImagesGoBeforeTheTextWithCaptions(t *testing.T) {
 func TestAnkiDeckIsSentAsADocument(t *testing.T) {
 	b := newBackend(t)
 	deck := base64.StdEncoding.EncodeToString([]byte("PKDECK"))
-	b.on("POST /v1/conversations/"+to+"/messages", 200, `{"text": "📦 Baralho exportado!", "files": [{"filename": "sotaque-fr.apkg", "mime": "application/octet-stream", "data_b64": "`+deck+`", "caption": "12 cartões"}]}`)
-	b.on(media, 200, `{"id": "DOC"}`)
+	b.On("POST /v1/conversations/"+to+"/messages", 200, `{"text": "📦 Baralho exportado!", "files": [{"filename": "sotaque-fr.apkg", "mime": "application/octet-stream", "data_b64": "`+deck+`", "caption": "12 cartões"}]}`)
+	b.On(media, 200, `{"id": "DOC"}`)
 
 	newTestHandler(b).Handle(context.Background(), textMessage("/anki"))
 
-	if !bytes.Contains(b.sent(media)[0].Body, []byte("PKDECK")) {
+	if !bytes.Contains(b.Calls(media)[0].Body, []byte("PKDECK")) {
 		t.Fatal("baralho não enviado")
 	}
-	sent := b.sentJSON(t)
+	sent := sentJSON(t, b)
 	doc, _ := json.Marshal(sent[len(sent)-1]["document"])
 	if string(doc) != `{"caption":"12 cartões","filename":"sotaque-fr.apkg","id":"DOC"}` {
 		t.Fatalf("documento: %s", doc)
@@ -169,13 +170,13 @@ func TestAnkiDeckIsSentAsADocument(t *testing.T) {
 
 func TestProactiveFallsBackToTheTemplateWhenTheWindowIsClosed(t *testing.T) {
 	b := newBackend(t)
-	b.on(messages, 400, `{"error": {"code": 131047, "message": "Re-engagement"}}`)
-	b.on(messages, 200, `{}`)
+	b.On(messages, 400, `{"error": {"code": 131047, "message": "Re-engagement"}}`)
+	b.On(messages, 200, `{}`)
 
 	if err := newTestHandler(b).DeliverProactive(context.Background(), to, agent.Reply{Text: "Missão!"}); err != nil {
 		t.Fatal(err)
 	}
-	last := b.sentJSON(t)[1]
+	last := sentJSON(t, b)[1]
 	template, _ := json.Marshal(last["template"])
 	if last["type"] != "template" || string(template) != `{"language":{"code":"pt_BR"},"name":"estudo_lembrete"}` {
 		t.Fatalf("template: %v", last)
@@ -184,7 +185,7 @@ func TestProactiveFallsBackToTheTemplateWhenTheWindowIsClosed(t *testing.T) {
 
 func TestProactiveDoesNotHideOtherMetaErrors(t *testing.T) {
 	b := newBackend(t)
-	b.on(messages, 400, `{"error": {"code": 100}}`)
+	b.On(messages, 400, `{"error": {"code": 100}}`)
 
 	err := newTestHandler(b).DeliverProactive(context.Background(), to, agent.Reply{Text: "Missão!"})
 

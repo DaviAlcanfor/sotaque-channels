@@ -3,12 +3,15 @@ package agent
 
 import (
 	"bytes"
+	"cmp"
 	"context"
 	"encoding/json"
 	"fmt"
 	"io"
+	"maps"
 	"mime/multipart"
 	"net/http"
+	"slices"
 	"time"
 )
 
@@ -52,6 +55,14 @@ type Progress struct {
 	NextGoal           string         `json:"next_goal"`
 }
 
+// MistakeCategories devolve as categorias de erro da mais frequente para a menos; empate pelo
+// nome, para a ordem não variar entre execuções.
+func (p Progress) MistakeCategories() []string {
+	return slices.SortedFunc(maps.Keys(p.MistakesByCategory), func(a, b string) int {
+		return cmp.Or(cmp.Compare(p.MistakesByCategory[b], p.MistakesByCategory[a]), cmp.Compare(a, b))
+	})
+}
+
 // StatusError é uma resposta fora de 2xx do agents.
 type StatusError struct{ Code int }
 
@@ -74,10 +85,11 @@ func (c *Client) SendText(ctx context.Context, userID, text string) (Reply, erro
 	return reply, err
 }
 
-func (c *Client) SendAudio(ctx context.Context, userID string, audio []byte) (Reply, error) {
+// SendAudio manda o áudio do aluno; o nome do arquivo diz o formato (`.ogg`, `.mp3`) para a transcrição.
+func (c *Client) SendAudio(ctx context.Context, userID string, audio []byte, filename string) (Reply, error) {
 	var form bytes.Buffer
 	w := multipart.NewWriter(&form)
-	part, err := w.CreateFormFile("file", "audio.ogg")
+	part, err := w.CreateFormFile("file", filename)
 	if err != nil {
 		return Reply{}, err
 	}

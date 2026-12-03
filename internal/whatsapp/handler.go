@@ -1,13 +1,10 @@
 package whatsapp
 
 import (
-	"cmp"
 	"context"
 	"errors"
 	"fmt"
 	"log/slog"
-	"maps"
-	"slices"
 	"strings"
 
 	"github.com/DaviAlcanfor/sotaque-channels/internal/agent"
@@ -45,10 +42,7 @@ func FormatProgress(p agent.Progress) string {
 
 	errorsBlock := "• nenhum erro registrado ainda"
 	if len(p.MistakesByCategory) > 0 {
-		// Mais frequente primeiro; empate pelo nome, para a ordem não variar.
-		categories := slices.SortedFunc(maps.Keys(p.MistakesByCategory), func(a, b string) int {
-			return cmp.Or(cmp.Compare(p.MistakesByCategory[b], p.MistakesByCategory[a]), cmp.Compare(a, b))
-		})
+		categories := p.MistakeCategories()
 		lines := make([]string, len(categories))
 		for i, c := range categories {
 			lines[i] = fmt.Sprintf("• %s: %d", c, p.MistakesByCategory[c])
@@ -142,7 +136,7 @@ func (h *Handler) dispatch(ctx context.Context, m Message) error {
 		if downloadErr != nil {
 			return downloadErr
 		}
-		reply, err = h.agent.SendAudio(ctx, userID, audio)
+		reply, err = h.agent.SendAudio(ctx, userID, audio, "audio.ogg")
 	default:
 		return nil
 	}

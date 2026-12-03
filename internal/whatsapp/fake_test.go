@@ -2,14 +2,11 @@ package whatsapp
 
 import (
 	"encoding/json"
-	"io"
 	"log/slog"
-	"net/http"
-	"net/http/httptest"
-	"sync"
 	"testing"
 
 	"github.com/DaviAlcanfor/sotaque-channels/internal/agent"
+	"github.com/DaviAlcanfor/sotaque-channels/internal/fakehttp"
 )
 
 const (
@@ -24,63 +21,12 @@ var testConfig = Config{
 	AllowedNumbers: map[string]bool{to: true}, InternalAPIKey: "internal-test",
 }
 
-type call struct {
-	Header http.Header
-	Body   []byte
-}
-
-type answer struct {
-	status int
-	body   string
-}
-
-// backend faz o papel da Graph API e do agents: grava as chamadas e responde por "MÉTODO caminho".
-type backend struct {
-	*httptest.Server
-	mu      sync.Mutex
-	answers map[string][]answer // a última resposta da fila se repete
-	calls   map[string][]call
-}
-
-func newBackend(t *testing.T) *backend {
-	b := &backend{answers: map[string][]answer{}, calls: map[string][]call{}}
-	b.Server = httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
-		key := r.Method + " " + r.URL.Path
-		body, _ := io.ReadAll(r.Body)
-		b.mu.Lock()
-		b.calls[key] = append(b.calls[key], call{Header: r.Header.Clone(), Body: body})
-		queue := b.answers[key]
-		reply := answer{http.StatusOK, "{}"}
-		if len(queue) > 0 {
-			reply = queue[0]
-			if len(queue) > 1 {
-				b.answers[key] = queue[1:]
-			}
-		}
-		b.mu.Unlock()
-		w.WriteHeader(reply.status)
-		_, _ = io.WriteString(w, reply.body)
-	}))
-	t.Cleanup(b.Close)
-	return b
-}
-
-func (b *backend) on(key string, status int, body string) {
-	b.mu.Lock()
-	defer b.mu.Unlock()
-	b.answers[key] = append(b.answers[key], answer{status, body})
-}
-
-func (b *backend) sent(key string) []call {
-	b.mu.Lock()
-	defer b.mu.Unlock()
-	return b.calls[key]
-}
+func newBackend(t *testing.T) *fakehttp.Server { return fakehttp.New(t) }
 
 // sentJSON decodifica as mensagens mandadas à Meta, na ordem.
-func (b *backend) sentJSON(t *testing.T) []map[string]any {
+func sentJSON(t *testing.T, b *fakehttp.Server) []map[string]any {
 	var out []map[string]any
-	for _, c := range b.sent(messages) {
+	for _, c := range b.Calls(messages) {
 		var m map[string]any
 		if err := json.Unmarshal(c.Body, &m); err != nil {
 			t.Fatal(err)
@@ -90,7 +36,7 @@ func (b *backend) sentJSON(t *testing.T) []map[string]any {
 	return out
 }
 
-func newTestHandler(b *backend) *Handler {
+func newTestHandler(b *fakehttp.Server) *Handler {
 	return NewHandler(
 		NewMeta(b.Client(), b.URL, testConfig),
 		agent.New(b.Client(), b.URL, "internal-test"),
