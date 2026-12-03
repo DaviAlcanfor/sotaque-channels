@@ -8,6 +8,7 @@ import httpx
 from fastapi import BackgroundTasks, FastAPI, Header, HTTPException, Request, status
 from pydantic import BaseModel
 
+from telegram_gateway import observability
 from telegram_gateway.agent_client import AgentClient, AgentReply
 from telegram_gateway.config import get_settings
 from telegram_gateway.dedup import Deduplicator
@@ -41,6 +42,7 @@ async def lifespan(app: FastAPI) -> AsyncIterator[None]:
 
 
 app = FastAPI(title="Sotaque — Telegram Gateway", version="0.1.0", lifespan=lifespan)
+observability.setup(app)
 
 
 @app.get("/health")

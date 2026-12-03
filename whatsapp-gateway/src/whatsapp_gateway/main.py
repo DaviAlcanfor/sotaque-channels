@@ -9,6 +9,7 @@ from fastapi import BackgroundTasks, FastAPI, Header, HTTPException, Query, Requ
 from fastapi.responses import PlainTextResponse
 from pydantic import BaseModel
 
+from whatsapp_gateway import observability
 from whatsapp_gateway.agent_client import AgentClient, AgentReply
 from whatsapp_gateway.config import get_settings
 from whatsapp_gateway.dedup import Deduplicator
@@ -40,6 +41,7 @@ async def lifespan(app: FastAPI) -> AsyncIterator[None]:
 
 
 app = FastAPI(title="Idioma em Contexto — WhatsApp Gateway", version="0.2.0", lifespan=lifespan)
+observability.setup(app)
 
 
 @app.get("/health")
