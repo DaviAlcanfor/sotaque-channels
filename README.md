@@ -24,7 +24,7 @@ Parte do Sotaque, tutor de idiomas para brasileiros:<br>
 
 Os gateways que levam o Sotaque para o chat. Eles só traduzem formatos: recebem a mensagem do canal, chamam o [sotaque-agents](https://github.com/DaviAlcanfor/sotaque-agents) e devolvem a resposta. Nenhuma lógica pedagógica mora aqui.
 
-Escritos em Go, só com a biblioteca padrão. As pastas `whatsapp-gateway/` e `telegram-gateway/` são a versão anterior em Python, que fica até o Go estar no ar.
+Escritos em Go, só com a biblioteca padrão. A versão anterior em Python (FastAPI) está na tag `python-gateways`.
 
 | Pasta | O que faz |
 |---|---|
